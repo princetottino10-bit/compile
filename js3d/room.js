@@ -19,7 +19,8 @@ function loadScript(src) {
     const el = document.createElement('script');
     el.src = src;
     el.onload = () => resolve();
-    el.onerror = () => reject(new Error(src + ' を読み込めませんでした'));
+    /* 失敗した script を残すと、次に呼んだとき「もう読んだ」と見なして読み直さない (通信が戻っても直らない)。外しておく */
+    el.onerror = () => { el.remove(); reject(new Error(src + ' を読み込めませんでした')); };
     document.head.appendChild(el);
   });
 }
@@ -30,7 +31,8 @@ export async function roomLoadDeps() {
   if (!window.COMPILE_ROOM_CONFIG) {
     try { await loadScript('secure-room-config.js'); } catch (e) { /* 未設定は configured() で弾く */ }
   }
-  depsLoaded = true;
+  /* 設定を読めなかった (通信の失敗) ときは済みにしない。あとでオンラインを開いたときに読み直せるように */
+  depsLoaded = !!window.COMPILE_ROOM_CONFIG;
 }
 
 export function roomConfigured() {
@@ -41,6 +43,8 @@ export function roomConfigured() {
 function client() {
   if (!sb) {
     const cfg = window.COMPILE_ROOM_CONFIG;
+    /* 設定や SDK を読めていないまま呼ばれたら、分かる言葉で止める (前は cfg.url で TypeError になっていた) */
+    if (!cfg || !cfg.url || !window.supabase) throw new Error('オンラインの部品を読み込めませんでした。通信を確かめて再読み込みしてください');
     sb = window.supabase.createClient(cfg.url, cfg.anonKey, {
       /* OAuth の認可コードは URL に残さず、SDK が起動時にセッションへ交換する。 */
       auth: { persistSession: true, autoRefreshToken: true, flowType: 'pkce' }
@@ -77,6 +81,9 @@ export async function roomRestoreOAuthRedirect() {
   /* ログインの部品を読めなかった (通信) ときは、アドレスの code を消さない。再読み込みでログインをやり直せるように
      (前は消してから失敗し、再読み込みしてもログインが成り立たなかった) */
   await roomLoadDeps();
+  /* 設定 (secure-room-config.js) を読めなかったときも、code を消さずに止める。消すとログインのやり直しが効かない。
+     前はここで cfg.url の TypeError になり、code を消したうえで起動ごと失敗していた (2026-11-28 の報告) */
+  if (!roomConfigured()) throw new Error('ログインを完了できませんでした (オンラインの部品を読み込めませんでした)');
   try {
     await roomSession();
   } finally {

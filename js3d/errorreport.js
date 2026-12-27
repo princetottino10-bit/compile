@@ -58,11 +58,20 @@ function sourceOf(err, fallback) {
   return m ? m[1] + ':' + m[2] : String(line).slice(0, 120);
 }
 
+/* ゲームのものではないエラー: ブラウザや拡張機能が差し込んだ script (財布の window.ethereum、Firefox の iOS 版の __firefox__) と、
+   中身の分からない別のドメインの "Script error."。2026-11 の記録の半分以上がこれで、本物の不具合が埋もれていた */
+export function isForeignError(message, source) {
+  if (/window\.ethereum|__firefox__|webkit\.messageHandlers/.test(message)) return true;
+  if (/^Script error\.?$/.test(message) && !/\.js/.test(source || '')) return true;
+  return false;
+}
+
 /** エラーを知らせる。err は Error か文字列 */
 export async function reportError(err, where) {
   try {
     const message = String((err && err.message) || err || '不明なエラー').slice(0, 300);
     const source = sourceOf(err, where);
+    if (isForeignError(message, source)) return;
     const key = message + '|' + source;
     if (sent.has(key) || count >= MAX) return;
     sent.add(key);
