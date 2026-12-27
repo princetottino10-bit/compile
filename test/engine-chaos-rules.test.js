@@ -12,6 +12,9 @@ E.init(JSON.parse(fs.readFileSync(path.join(root, 'data/cards.json'), 'utf8')),
 function playOut(opts, check) {
   E.setTrace(false);
   E.setAiLevel(0);
+  /* 考える時間を長めに取る。テストをまとめて回して CPU が混むと読みが締め切りで打ち切られ、負けるが勝ちでは
+     両者がコンパイルを避けあって (片方が WATER 5 を出し直し、片方がリフレッシュ) 3000手を超えて終わらないことがあった */
+  E.setAiThinkBudget(60000);
   let res = E.newGame(opts);
   for (let k = 0; k < 3000 && res.state.winner === null; k++) {
     const a = res.requests.length ? { type: 'choose', id: res.requests[0].id, picks: E.ai.answer(res.state, res.requests[0]) } : E.ai.action(res.state);

@@ -847,7 +847,16 @@ async function boot() {
   const mark = (label) => { window.__bootMarks = window.__bootMarks || []; window.__bootMarks.push(label + ':' + Math.round(performance.now() - T0)); bootStage(label); };
   bootStage('start');
   /* OAuth の戻り先では、ゲーム初期化より先にセッション復元と URL の掃除を行う。 */
-  await ROOM.roomRestoreOAuthRedirect();
+  /* ログインの仕上げに失敗しても (通信の失敗など)、ゲームの起動は止めない。CPU 戦はそのまま遊べ、再読み込みでログインをやり直せる */
+  try {
+    await ROOM.roomRestoreOAuthRedirect();
+  } catch (e) {
+    console.error(e);
+    reportError(e, 'oauth');
+    /* 起動の画面に隠れないよう、閉じるまで残るお知らせで */
+    notice({ id: 'oauthErr', title: 'ログインを完了できませんでした', tone: 'warn', text: '通信を確かめて再読み込みすると、やり直せます。CPU 戦はこのまま遊べます。',
+      actions: [{ label: '再読み込み', main: true, onClick: () => location.reload() }] });
+  }
   /* 読み込めなかったとき (通信の失敗・404 の HTML) に、何が起きたか分かるようにする */
   /* カードの資料は毎回サーバーに確かめる (ブラウザの控えで最大10分古いままだと、新しい engine.js と食い違う) */
   const getJson = (url) => fetch(url, { cache: 'no-cache' }).then((r) => {
