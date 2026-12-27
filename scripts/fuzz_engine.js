@@ -9,7 +9,8 @@
  *   - 盤面の並びとカードの居場所 (zone) が食い違わない
  *   - 必ず選ぶ選択なのに候補が足りない (答えようがなく止まる) ことがない
  *   - 決着がつかずに延々と続かない
- * 問題が起きた試合は、種と手順 (actions) を残すので、同じ試合を作り直して調べられる */
+ * 問題が起きた試合は、種と手順 (actions) を残すので、同じ試合を作り直して調べられる
+ * FUZZ_RULES=1 を付けると、コントロール・PSYCHIC 1 の入れ替え・勝ち抜き戦の異変 (負けるが勝ち・手札交換・寝返り) も混ぜる */
 const fs = require('fs');
 const path = require('path');
 const E = require('../engine.js');
@@ -23,6 +24,7 @@ E.setAiLevel(1);
 const GAMES = Number(process.argv[2]) || 500;
 const ONLY = process.env.FUZZ_SEED ? Number(process.env.FUZZ_SEED) : null;   // 1試合だけ作り直すとき
 const SEED0 = Number(process.argv[3]) || 1;
+const RULES = process.env.FUZZ_RULES === '1';
 const OUT = process.argv[4] || path.join(root, 'fuzz-report.json');
 const MAX_STEPS = 3000;          // 1試合の手の上限 (これを超えたら「終わらない」)
 const NAMES = cards.protocols.map(p => p.name);
@@ -62,6 +64,8 @@ function randomAnswer(r, req) {
 
 /* 状態の整合: 問題があれば文を返す */
 function checkState(st) {
+  /* 勝ち抜き戦の異変「手札交換」「寝返り」は持ち主を変えずに札を相手の側へ動かす (engine.js の swapHands・turncoat)。そのときは持ち主を見ない */
+  const moved = !!(st.handSwap || st.turncoat);
   const where = new Map();
   const put = (uid, loc) => {
     if (where.has(uid)) return 'カードが2か所にある: ' + uid + ' (' + where.get(uid) + ' と ' + loc + ')';
@@ -77,7 +81,7 @@ function checkState(st) {
         if (!c) return '存在しないカード: ' + uid;
         if (c.zone !== zone + p) return '居場所の食い違い: ' + uid + ' は ' + zone + p + ' の並びにいるが zone=' + c.zone;
         /* 渡す・奪う効果で持ち主は入れ替わる。手札・山札・捨て札にあるなら、そのプレイヤーの持ち物のはず */
-        if (c.owner !== p) return '持ち主の食い違い: ' + uid + ' は ' + zone + p + ' にあるが owner=' + c.owner;
+        if (c.owner !== p && !moved) return '持ち主の食い違い: ' + uid + ' は ' + zone + p + ' にあるが owner=' + c.owner;
       }
     }
   }
@@ -99,7 +103,7 @@ function checkState(st) {
   if (all.length !== 36) return 'カードの総数が36枚でない: ' + all.length;
   /* 裁定: 相手の側に置いたカードは、置いた時点で相手のカードになる。なので盤面のカードの持ち主は、置かれている側と一致する */
   for (let l = 0; l < 3; l++) for (let s = 0; s < 2; s++) {
-    for (const uid of st.lines[l][s]) if (st.cards[uid].owner !== s) return '持ち主の食い違い: ' + uid + ' は ' + s + ' の側の盤面にあるが owner=' + st.cards[uid].owner;
+    for (const uid of st.lines[l][s]) if (st.cards[uid].owner !== s && !moved) return '持ち主の食い違い: ' + uid + ' は ' + s + ' の側の盤面にあるが owner=' + st.cards[uid].owner;
   }
   if (st.winner !== null && st.winner !== 0 && st.winner !== 1) return '勝者の値が不正: ' + st.winner;
   return null;
@@ -109,6 +113,13 @@ function playOne(seed) {
   const r = rng(seed);
   const decks = sample(r, NAMES, 6);
   const init = { seed, p0: decks.slice(0, 3), p1: decks.slice(3), first: r() < 0.5 ? 0 : 1, winCompiles: r() < 0.5 ? 3 : 2 };
+  if (RULES) {
+    init.useControl = r() < 0.7;
+    init.psy1Swap = r() < 0.3;
+    if (r() < 0.15) init.handSwap = 3 + Math.floor(r() * 3);
+    if (r() < 0.15) init.turncoat = 3 + Math.floor(r() * 3);
+    if (r() < 0.1) init.misere = true;
+  }
   const aiRate = r();                          // この試合で CPU に任せる割合 (試合ごとに変える)
   let res = E.newGame({ ...init });
   const actions = [];

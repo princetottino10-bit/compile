@@ -12,6 +12,7 @@ import { levelLabel } from './aidecks.js';
 import { emblemDataURL } from './emblems.js';
 import { showProtocolCards } from './protocards.js';
 import { fetchWeeklyClears, submitWeeklyClear, accountState } from './account.js';
+import { friendlyMessage } from './errtext.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -50,7 +51,8 @@ async function clearsHtml(week) {
   } catch (e) {
     /* サーバーに表がまだ無い (マイグレーション未適用) ときは、準備中とだけ出す */
     if (/Could not find the table|未設定/.test(e.message)) return '<p class="rn-note">クリア者の一覧は準備中です</p>';
-    return '<p class="rn-note">クリア者の一覧を読み込めませんでした (' + esc(e.message) + ')</p>';
+    /* 通信の失敗は "TypeError: Failed to fetch" のままでは伝わらないので、分かる言葉に直す (errtext.js) */
+    return '<p class="rn-note">クリア者の一覧を読み込めませんでした。' + esc(friendlyMessage(e, { online: navigator.onLine !== false })) + '</p>';
   }
 }
 
@@ -71,7 +73,7 @@ async function submitPending(name) {
   } catch (e) {
     if (/ログイン/.test(e.message)) return 'skip';
     /* もう載っている (別の端末から載せた など) なら、載せた扱いにする */
-    if (!/もう載って/.test(e.message)) return e.message;
+    if (!/もう載って/.test(e.message)) return friendlyMessage(e, { online: navigator.onLine !== false });
   }
   const now = W.loadStoredWeekly();
   if (now.week === st.week) W.saveWeekly({ ...now, submitted: true });

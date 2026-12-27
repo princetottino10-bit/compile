@@ -11,6 +11,7 @@ import { levelLabel } from './aidecks.js';
 import { conquerable, conquered, BOSS_STAND_IN, beatStrongest, isShortRecord, protocolSummary, matchups, winTrend, fastestWin, masteryLevel, cardStats, cardTier, playerLevel, xpForLevel } from './stats-data.js';
 import { nextReward } from './rewards.js';
 import { raise } from './dialogs.js';
+import { friendlyMessage } from './errtext.js';
 
 const KEY = 'compileSoloRecords';
 const MAX = 2000;
@@ -375,7 +376,7 @@ function confirmClear(el) {
        ブラウザだけ空になり、残ったアカウントの記録はこの端末へ戻ってこなかった) */
     if (cloud) {
       try { await hooks.onClear(); } catch (e) {
-        row.innerHTML = '<span class="sr-warn">アカウントの記録を消せませんでした (この端末の記録も消していません): ' + esc(e.message) + '</span>';
+        row.innerHTML = '<span class="sr-warn">アカウントの記録を消せませんでした (この端末の記録も消していません): ' + esc(friendlyMessage(e, { online: navigator.onLine !== false })) + '</span>';
         return;
       }
     }
